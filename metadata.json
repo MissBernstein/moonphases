@@ -1,0 +1,6 @@
+{
+  "name": "Soulsearch Moon Widget",
+  "description": "An interactive moon phase tracker styled for a spiritual coaching brand.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

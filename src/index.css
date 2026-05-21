@@ -1,0 +1,112 @@
+@import url('https://fonts.googleapis.com/css2?family=Great+Vibes&family=Montserrat:wght@200;300;400;500;600&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-script: "Great Vibes", cursive;
+  --font-heading: "Montserrat", sans-serif;
+  --font-sans: "Montserrat", sans-serif;
+  --color-brand-cream: var(--theme-brand-cream, #F7F4EB);
+  --color-brand-brown: var(--theme-brand-brown, #4B3621);
+  --color-brand-sage: var(--theme-brand-sage, #A9B89E);
+  --color-brand-rose: var(--theme-brand-rose, #D2BAA6);
+  --color-brand-taupe: var(--theme-brand-taupe, #D2A857);
+
+  --animate-pulse-slow: pulse-slow 15s ease-in-out infinite;
+  --animate-twinkle: twinkle 8s ease-in-out infinite;
+  --animate-float: float 15s ease-in-out infinite;
+  --animate-spin-slow: spin 150s linear infinite;
+
+  @keyframes pulse-slow {
+    0%, 100% {
+      opacity: 0.95;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.8;
+      transform: scale(1.02);
+    }
+  }
+  @keyframes twinkle {
+    0%, 100% {
+      opacity: 0.15;
+    }
+    50% {
+      opacity: 0.65;
+    }
+  }
+  @keyframes float {
+    0%, 100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-6px);
+    }
+  }
+  
+  --animate-drift: drift 40s linear infinite;
+  --animate-drift-slow: drift-slow 60s linear infinite;
+  --animate-drift-reverse: drift-reverse 50s linear infinite;
+
+  @keyframes drift {
+    0% { transform: translate(0, 0) rotate(0deg) scale(1); }
+    33% { transform: translate(4vw, -4vh) rotate(120deg) scale(1.05); }
+    66% { transform: translate(-2vw, 3vh) rotate(240deg) scale(0.95); }
+    100% { transform: translate(0, 0) rotate(360deg) scale(1); }
+  }
+  @keyframes drift-slow {
+    0% { transform: translate(0, 0) rotate(0deg) scale(1); }
+    50% { transform: translate(-5vw, 4vh) rotate(-180deg) scale(1.1); }
+    100% { transform: translate(0, 0) rotate(-360deg) scale(1); }
+  }
+  @keyframes drift-reverse {
+    0% { transform: translate(0, 0) rotate(0deg) scale(1); }
+    50% { transform: translate(3vw, 5vh) rotate(-180deg) scale(0.9); }
+    100% { transform: translate(0, 0) rotate(-360deg) scale(1); }
+  }
+
+  @keyframes texture-drift {
+    0% { transform: translate(0, 0) rotate(0deg); }
+    100% { transform: translate(4px, 4px) rotate(360deg); }
+  }
+}
+
+html.is-widget, body.is-widget {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--color-brand-cream);
+  color: var(--color-brand-brown);
+  font-family: var(--font-sans);
+}
+
+.moon-texture {
+  pointer-events: none;
+  transform-origin: center;
+}
+
+.group:hover .moon-texture {
+  animation: texture-drift 60s linear infinite;
+}
+
+.custom-color-picker .react-colorful__pointer {
+  width: 20px;
+  height: 20px;
+  border-width: 2px;
+  border-color: white;
+  box-shadow: 0 2px 4px rgba(90, 69, 53, 0.2);
+}
+
+.custom-color-picker .react-colorful__saturation {
+  border-radius: 12px;
+  border-bottom: none;
+}
+
+.custom-color-picker .react-colorful__hue {
+  height: 12px;
+  border-radius: 6px;
+  margin-top: 12px;
+}
