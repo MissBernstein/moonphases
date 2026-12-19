@@ -1,368 +1,205 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
-import { HexColorPicker } from "react-colorful";
+import { useEffect, useId, useMemo, useState } from 'react';
+import { HexColorPicker } from 'react-colorful';
+import { ArrowDownRight, ArrowRight, Check, ChevronLeft, ChevronRight, Copy, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { getMoonPhase, getIlluminatedPath } from './lib/moon';
 import { getUpcomingEvent } from './lib/events';
-import { SlidersHorizontal, X, Palette, Check } from 'lucide-react';
 
 const defaultColors = {
   cream: '#F7F4EB',
   brown: '#4B3621',
   sage: '#A9B89E',
   rose: '#D2BAA6',
-  taupe: '#D2A857'
+  taupe: '#D2A857',
 };
 
+type ColorName = keyof typeof defaultColors;
+const colorNames = Object.keys(defaultColors) as ColorName[];
+const DAY = 24 * 60 * 60 * 1000;
+const RANGE = 14.76;
+
+function Moon({ phase, className = '' }: { phase: number; className?: string }) {
+  const id = useId().replace(/:/g, '');
+  const maskId = `moon-mask-${id}`;
+  const textureId = `moon-texture-${id}`;
+  const gradientId = `moon-gradient-${id}`;
+
+  return (
+    <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+      <defs>
+        <mask id={maskId}>
+          <path d={getIlluminatedPath(phase)} fill="white" />
+        </mask>
+        <radialGradient id={gradientId} cx="35%" cy="28%" r="75%">
+          <stop offset="0%" stopColor="#fffdf5" />
+          <stop offset="65%" stopColor="var(--color-brand-cream)" />
+          <stop offset="100%" stopColor="var(--color-brand-rose)" />
+        </radialGradient>
+        <filter id={textureId} x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency=".12" numOctaves="5" seed="12" />
+          <feColorMatrix type="saturate" values="0" />
+        </filter>
+        <clipPath id={`moon-clip-${id}`}>
+          <circle cx="50" cy="50" r="48" />
+        </clipPath>
+      </defs>
+      <circle cx="50" cy="50" r="48" fill="var(--color-brand-brown)" opacity=".85" />
+      <circle cx="50" cy="50" r="48" fill="var(--color-brand-rose)" opacity=".2" />
+      <g mask={`url(#${maskId})`}>
+        <circle cx="50" cy="50" r="48" fill={`url(#${gradientId})`} />
+        <circle cx="50" cy="50" r="48" filter={`url(#${textureId})`} opacity=".3" />
+        <g fill="var(--color-brand-brown)" opacity=".12">
+          <ellipse cx="33" cy="29" rx="9" ry="5" transform="rotate(-25 33 29)" />
+          <ellipse cx="62" cy="20" rx="7" ry="4" transform="rotate(18 62 20)" />
+          <ellipse cx="67" cy="43" rx="11" ry="6" transform="rotate(-35 67 43)" />
+          <ellipse cx="34" cy="57" rx="12" ry="7" transform="rotate(30 34 57)" />
+          <ellipse cx="61" cy="70" rx="9" ry="5" transform="rotate(20 61 70)" />
+          <circle cx="24" cy="42" r="3" />
+          <circle cx="49" cy="38" r="4" />
+          <circle cx="77" cy="60" r="3" />
+          <circle cx="43" cy="78" r="3" />
+        </g>
+      </g>
+      <g clipPath={`url(#moon-clip-${id})`}>
+        <circle cx="50" cy="50" r="48" fill="none" stroke="var(--color-brand-brown)" strokeOpacity=".25" strokeWidth="1" />
+      </g>
+    </svg>
+  );
+}
+
 export default function App() {
-  const [baseDate] = useState(new Date());
+  const [baseDate] = useState(() => new Date());
   const [offsetDays, setOffsetDays] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
   const [colors, setColors] = useState(defaultColors);
-  const [activeColorPicker, setActiveColorPicker] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-
-  const isWidget = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    const params = new URLSearchParams(window.location.search);
-    return params.get('mode') === 'widget';
-  }, []);
+  const [activeColorPicker, setActiveColorPicker] = useState<ColorName | null>(null);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
+  const isWidget = useMemo(() => new URLSearchParams(window.location.search).get('mode') === 'widget', []);
 
   useEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty('--theme-brand-cream', colors.cream);
-    root.style.setProperty('--theme-brand-brown', colors.brown);
-    root.style.setProperty('--theme-brand-sage', colors.sage);
-    root.style.setProperty('--theme-brand-rose', colors.rose);
-    root.style.setProperty('--theme-brand-taupe', colors.taupe);
-
-    if (isWidget) {
-      document.documentElement.classList.add('is-widget');
-      document.body.classList.add('is-widget');
-    } else {
-      document.documentElement.classList.remove('is-widget');
+    colorNames.forEach((key) => root.style.setProperty(`--theme-brand-${key}`, colors[key]));
+    root.classList.toggle('is-widget', isWidget);
+    document.body.classList.toggle('is-widget', isWidget);
+    return () => {
+      root.classList.remove('is-widget');
       document.body.classList.remove('is-widget');
-    }
+    };
   }, [colors, isWidget]);
 
-  const handleColorChange = (key: keyof typeof defaultColors, value: string) => {
-    setColors(prev => ({ ...prev, [key]: value }));
+  const currentDate = new Date(baseDate.getTime() + offsetDays * DAY);
+  const { phase, phaseName, illumination, age } = getMoonPhase(currentDate);
+  const nextEvent = getUpcomingEvent(currentDate, illumination);
+  const isToday = offsetDays === 0;
+  const dateLabel = currentDate.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const eventDate = nextEvent?.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const updateOffset = (value: number) => setOffsetDays(Math.max(-RANGE, Math.min(RANGE, value)));
+
+  const copyWidgetUrl = async () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('mode', 'widget');
+    try {
+      await navigator.clipboard.writeText(url.toString());
+      setCopyStatus('copied');
+    } catch {
+      setCopyStatus('error');
+    }
   };
 
-  const particles = useMemo(() => {
-    return Array.from({ length: 20 }).map(() => ({
-      left: `${Math.random() * 100}%`,
-      top: `${Math.random() * 100}%`,
-      width: `${Math.random() * 3 + 1}px`,
-      height: `${Math.random() * 3 + 1}px`,
-      animationDelay: `${Math.random() * 8}s`,
-      animationDuration: `${Math.random() * 5 + 4}s`
-    }));
-  }, []);
-
-  const currentDate = new Date(baseDate);
-  // Support continuous floating offset for smooth morphing
-  currentDate.setHours(currentDate.getHours() + offsetDays * 24);
-
-  const { phase, phaseName, illumination } = getMoonPhase(currentDate);
-  const nextEvent = getUpcomingEvent(currentDate, illumination);
-
-  // Formatting date display
-  const isToday = offsetDays === 0;
-  const displayDate = isToday 
-    ? "Today" 
-    : currentDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-
-  const illuminationPct = Math.round(illumination * 100);
+  if (isWidget) {
+    return <div className="widget-moon" role="img" aria-label={`${phaseName}, ${Math.round(illumination * 100)}% illuminated`}><Moon phase={phase} /></div>;
+  }
 
   return (
-    <div className={`min-h-screen ${isWidget ? 'bg-transparent p-0 w-screen h-screen' : 'bg-brand-cream p-4'} transition-colors duration-700 flex items-center justify-center font-sans text-brand-brown overflow-hidden relative selection:bg-brand-sage/30`}>
-      
-      {/* Settings Toggle */}
-      {!isWidget && (
-        <button 
-          onClick={() => setShowSettings(!showSettings)}
-          className="absolute top-6 right-6 z-50 p-2.5 rounded-full text-brand-brown/40 hover:text-brand-brown hover:bg-brand-brown/5 backdrop-blur-sm transition-all duration-500 ease-out flex items-center justify-center"
-        >
-          <SlidersHorizontal className="w-[1.125rem] h-[1.125rem]" strokeWidth={1.5} />
+    <div className="app-shell">
+      <div className="paper-grain" aria-hidden="true" />
+      <header className="site-header">
+        <a className="wordmark" href="#top" aria-label="Lunarium home">
+          <span className="wordmark-icon">✳</span>
+          <span>LUNARIUM<small>A LITTLE CLOSER TO THE SKY</small></span>
+        </a>
+        <div className="header-center"><span className="header-dot" /> YOUR PERSONAL LUNAR COMPANION</div>
+        <button className="settings-button" onClick={() => setShowSettings(true)} aria-label="Open color settings">
+          <SlidersHorizontal size={16} strokeWidth={1.5} /><span>PERSONALIZE</span>
         </button>
-      )}
+      </header>
 
-      {/* Settings Panel */}
-      <div 
-        className={`fixed top-0 right-0 h-full w-[22rem] bg-brand-cream/80 backdrop-blur-3xl border-l border-brand-brown/5 shadow-[-8px_0_32px_rgba(90,69,53,0.05)] z-40 transform transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] p-10 sm:rounded-l-[2.5rem] overflow-hidden flex flex-col ${showSettings ? 'translate-x-0' : 'translate-x-full'}`}
-      >
-        {/* Watercolor Splotches for the settings panel */}
-        <div className="absolute top-0 -right-10 w-40 h-40 bg-brand-sage/20 rounded-full blur-3xl pointer-events-none"></div>
-        <div className="absolute bottom-20 -left-10 w-40 h-40 bg-brand-rose/20 rounded-full blur-3xl pointer-events-none"></div>
+      <main id="top">
+        <section className="hero">
+          <div className="hero-copy">
+            <div className="eyebrow"><span className="eyebrow-line" /> A MOMENT UNDER THE MOON</div>
+            <h1>Look up.<br /><em>Slow down.</em></h1>
+            <p>A little space to reconnect with the rhythms of the sky, and find your place beneath it.</p>
+            <div className="hero-note"><span>✳</span> AS ABOVE, SO BELOW</div>
+          </div>
 
-        <div className="relative z-10">
-          <div className="flex items-center justify-between mb-12">
-            <div className="flex items-center gap-3">
-              <Palette className="w-[1.125rem] h-[1.125rem] text-brand-brown/70" strokeWidth={1.5} />
-              <h2 className="text-[0.65rem] font-heading font-semibold tracking-[0.2em] uppercase text-brand-brown">Adjust Colors</h2>
+          <div className="moon-stage">
+            <div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="orbit orbit-three" />
+            <span className="star star-one">✦</span><span className="star star-two">✧</span><span className="star star-three">✦</span>
+            <span className="orbit-label orbit-label-top">THE MOON & YOU</span>
+            <span className="orbit-label orbit-label-bottom">A CONTINUOUS CYCLE</span>
+            <div className="moon-glow" />
+            <Moon phase={phase} className="hero-moon" />
+            <div className="moon-caption"><span>FIG. 01</span><i /> THE MOON, {isToday ? 'AS SEEN TODAY' : 'ON THIS DATE'}</div>
+          </div>
+
+          <div className="phase-copy">
+            <div className="phase-kicker"><span>{isToday ? 'THE CURRENT PHASE' : 'THE SELECTED PHASE'}</span><span>✳</span></div>
+            <p className="phase-date">{isToday ? 'TODAY' : 'EXPLORING'} &nbsp; / &nbsp; {dateLabel.toUpperCase()}</p>
+            <h2>{phaseName}</h2>
+            <p className="phase-description">A quiet reminder that everything moves in phases. Take a breath and meet yourself where you are.</p>
+            <div className="phase-stats">
+              <div><strong>{Math.round(illumination * 100)}<small>%</small></strong><span>ILLUMINATED</span></div>
+              <div><strong>{age.toFixed(1)}<small> days</small></strong><span>INTO THE CYCLE</span></div>
             </div>
-            <button 
-              onClick={() => setShowSettings(false)}
-              className="p-2 text-brand-brown/40 hover:text-brand-brown hover:bg-brand-brown/5 rounded-full transition-colors"
-            >
-              <X className="w-4 h-4" strokeWidth={1.5} />
-            </button>
+            <div className="phase-footer"><span>YOUR VIEW OF THE MOON</span><ArrowDownRight size={18} strokeWidth={1.2} /></div>
           </div>
+        </section>
 
-          <div className="space-y-6">
-            {Object.entries(colors).map(([key, value]) => (
-              <div key={key} className="flex flex-col gap-2 group">
-                <div className="flex justify-between items-center text-[0.65rem] font-heading uppercase tracking-[0.15em] text-brand-brown/70">
-                  <span>{key}</span>
-                  <span className="font-mono text-[9px] opacity-0 group-hover:opacity-60 transition-opacity">{value}</span>
-                </div>
-                <div className="flex items-center gap-4">
-                  <button
-                    onClick={() => setActiveColorPicker(activeColorPicker === key ? null : key)}
-                    className={`w-8 h-8 rounded-full shadow-sm shrink-0 ring-1 transition-all hover:scale-105 ${activeColorPicker === key ? 'ring-brand-brown/40 scale-110' : 'ring-brand-brown/10 hover:ring-brand-brown/30'}`}
-                    style={{ backgroundColor: value }}
-                    aria-label={`Select ${key} color`}
-                  />
-                  <button 
-                    onClick={() => handleColorChange(key as keyof typeof defaultColors, defaultColors[key as keyof typeof defaultColors])}
-                    className="text-[0.55rem] uppercase font-heading tracking-widest px-4 py-1.5 rounded-full border border-brand-brown/10 text-brand-brown/40 hover:bg-brand-brown/5 hover:text-brand-brown hover:border-brand-brown/20 transition-all opacity-0 group-hover:opacity-100 transform -translate-x-2 group-hover:translate-x-0"
-                  >
-                    Reset
-                  </button>
-                </div>
-                
-                {activeColorPicker === key && (
-                  <div className="mt-2 p-4 bg-white/40 rounded-2xl border border-brand-brown/5 shadow-inner flex flex-col gap-4 origin-top animate-[pulse-slow_0.5s_cubic-bezier(0.16,1,0.3,1)]">
-                    <HexColorPicker 
-                      color={value} 
-                      onChange={(newColor) => handleColorChange(key as keyof typeof defaultColors, newColor)}
-                      className="w-full! h-[140px]! custom-color-picker"
-                      style={{ width: '100%', height: '140px' }}
-                    />
-                    <div className="flex items-center gap-3">
-                       <span className="text-[0.65rem] font-heading uppercase text-brand-brown/50">HEX</span>
-                       <input 
-                         type="text" 
-                         value={value} 
-                         onChange={(e) => handleColorChange(key as keyof typeof defaultColors, e.target.value)}
-                         className="flex-1 bg-transparent px-2 py-1 text-xs font-mono text-brand-brown border-b border-brand-brown/20 focus:outline-none focus:border-brand-brown/60 transition-colors uppercase"
-                       />
-                       <button onClick={() => setActiveColorPicker(null)} className="p-1.5 rounded-full bg-brand-brown/10 text-brand-brown hover:bg-brand-brown/20 transition-colors shadow-sm">
-                          <Check className="w-3.5 h-3.5" />
-                       </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-12 pt-8 border-t border-brand-brown/10">
-            <div className="flex items-center gap-3 mb-6">
-              <h2 className="text-[0.65rem] font-heading font-semibold tracking-[0.2em] uppercase text-brand-brown">Minimal Widget</h2>
-            </div>
-            <p className="text-[0.65rem] text-brand-brown/60 leading-relaxed mb-6">
-              Generate a standalone minimal version to embed anywhere as a transparent widget.
-            </p>
-            <button 
-              onClick={() => {
-                const url = new URL(window.location.href);
-                url.searchParams.set('mode', 'widget');
-                navigator.clipboard.writeText(url.toString());
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-              }}
-              className="w-full text-[0.6rem] uppercase font-heading tracking-[0.2em] py-4 rounded-2xl border border-brand-brown/20 text-brand-brown hover:bg-brand-brown/5 transition-all flex items-center justify-center gap-2"
-            >
-              {copied ? 'URL Copied!' : 'Copy Widget URL'}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Background Nebula & Ambience */}
-      {!isWidget && (
-        <div className="absolute inset-0 pointer-events-none overflow-hidden">
-          {/* Soft floating nebulas using brand colors */}
-          <div className="absolute top-[-10%] left-[-10%] w-[60vw] h-[60vw] rounded-full bg-brand-sage/20 blur-[100px] mix-blend-multiply animate-drift"></div>
-          <div className="absolute bottom-[-20%] right-[-10%] w-[70vw] h-[70vw] rounded-full bg-brand-rose/20 blur-[120px] mix-blend-multiply animate-drift-slow"></div>
-          <div className="absolute top-[30%] right-[20%] w-[50vw] h-[50vw] rounded-full bg-brand-taupe/15 blur-[90px] mix-blend-multiply animate-drift-reverse"></div>
-          
-          {/* Drifting star-like particles */}
-          <div className="absolute inset-0 opacity-40">
-             {particles.map((style, i) => (
-               <div 
-                 key={i} 
-                 className="absolute rounded-full bg-brand-brown/40 animate-twinkle"
-                 style={style}
-               />
-             ))}
-          </div>
-
-          {/* Delicate subtle rings to retain a bit of structure */}
-          <div className="absolute inset-0 flex items-center justify-center opacity-[0.05]">
-             <div className="w-[120vw] h-[120vw] sm:w-[80vw] sm:h-[80vw] border-[1px] border-brand-brown rounded-full absolute mix-blend-multiply animate-spin-slow"></div>
-             <div className="w-[90vw] h-[90vw] sm:w-[50vw] sm:h-[50vw] border-[1px] border-brand-brown rounded-full absolute mix-blend-multiply animate-spin-slow" style={{ animationDirection: 'reverse' }}></div>
-          </div>
-        </div>
-      )}
-
-      {/* Main Widget Card */}
-      <div className={`relative ${isWidget ? 'bg-transparent border-none shadow-none w-full h-full' : 'w-full max-w-sm bg-brand-cream/90 backdrop-blur-xl rounded-[2.5rem] p-6 sm:p-8 shadow-[0_8px_32px_rgba(90,69,53,0.06)] border border-brand-brown/10 hover:shadow-[0_16px_48px_rgba(90,69,53,0.1)]'} flex flex-col items-center justify-center z-10 transition-all duration-500 ease-out overflow-hidden animate-float`}>
-        
-        {/* Watercolor Splotches (like the logo leaves) inside the card */}
-        {!isWidget && (
-          <>
-            <div className="absolute top-10 -left-6 w-32 h-32 bg-brand-sage/40 rounded-full blur-2xl mix-blend-multiply pointer-events-none transition-transform duration-1000 animate-pulse-slow"></div>
-            <div className="absolute top-32 -right-6 w-40 h-40 bg-brand-rose/40 rounded-full blur-2xl mix-blend-multiply pointer-events-none transition-transform duration-1000 delay-150 animate-pulse-slow" style={{ animationDelay: '1s' }}></div>
-            <div className="absolute -bottom-8 left-1/4 w-32 h-32 bg-brand-taupe/40 rounded-full blur-2xl mix-blend-multiply pointer-events-none transition-transform duration-1000 delay-300 animate-pulse-slow" style={{ animationDelay: '2s' }}></div>
-            
-            {/* Subtle Twinkling Dust */}
-            <div className="absolute top-[15%] left-[20%] w-1 h-1 bg-brand-brown/40 rounded-full animate-twinkle"></div>
-            <div className="absolute top-[25%] right-[15%] w-1.5 h-1.5 bg-brand-brown/30 rounded-full animate-twinkle" style={{ animationDelay: '0.5s' }}></div>
-            <div className="absolute top-[45%] left-[10%] w-[3px] h-[3px] bg-brand-brown/20 rounded-full animate-twinkle" style={{ animationDelay: '1.2s' }}></div>
-            <div className="absolute bottom-[20%] right-[20%] w-1 h-1 bg-brand-brown/30 rounded-full animate-twinkle" style={{ animationDelay: '0.8s' }}></div>
-          </>
-        )}
-
-        {/* Moon Visualization */}
-        <div className={`relative ${isWidget ? 'w-full h-full max-w-[90vmin] max-h-[90vmin]' : 'w-48 h-48 mb-4'} flex items-center justify-center select-none group`}>
-          {/* Subtle glow behind moon - hidden in widget mode for true transparency */}
-           {!isWidget && (
-             <div className="absolute inset-0 bg-white rounded-full blur-2xl opacity-80 mix-blend-screen transition-opacity duration-1000 animate-pulse-slow"></div>
-           )}
-
-          {/* Concentric rings to echo the tree spiral roots */}
-          {!isWidget && (
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-30 animate-spin-slow">
-               <div className="absolute w-[115%] h-[115%] rounded-full border border-brand-brown/40"></div>
-               <div className="absolute w-[135%] h-[135%] rounded-full border border-brand-brown/10" style={{ strokeDasharray: '4 4' }}></div>
-            </div>
-          )}
-
-          <svg viewBox="0 0 100 100" className={`w-full h-full ${isWidget ? '' : 'drop-shadow-md'} transform -rotate-[15deg] group-hover:-rotate-12 transition-transform duration-700 ease-out relative z-10`}>
-             <defs>
-               <mask id="moonLitMask">
-                 <path d={getIlluminatedPath(phase)} fill="white" />
-               </mask>
-               <pattern id="moonPattern" x="0" y="0" width="20" height="20" patternUnits="userSpaceOnUse">
-                 {/* Main crater clusters */}
-                 <circle cx="5" cy="5" r="3" fill="var(--color-brand-brown)" opacity="0.4" />
-                 <circle cx="15" cy="12" r="2.5" fill="var(--color-brand-brown)" opacity="0.3" />
-                 <circle cx="8" cy="16" r="1.5" fill="var(--color-brand-brown)" opacity="0.5" />
-                 
-                 {/* Smaller details */}
-                 <circle cx="12" cy="4" r="0.8" fill="var(--color-brand-brown)" opacity="0.6" />
-                 <circle cx="2" cy="18" r="1.2" fill="var(--color-brand-brown)" opacity="0.4" />
-                 <circle cx="18" cy="2" r="1" fill="var(--color-brand-brown)" opacity="0.3" />
-                 
-                 {/* Highlights for depth */}
-                 <circle cx="5.5" cy="5.5" r="1.5" fill="var(--theme-brand-cream, #F7F4EB)" opacity="0.2" />
-                 <circle cx="15.5" cy="12.5" r="1.2" fill="var(--theme-brand-cream, #F7F4EB)" opacity="0.15" />
-               </pattern>
-             </defs>
-
-             {/* Base Moon (Lit part) */}
-             <circle 
-                cx="50" 
-                cy="50" 
-                r="48" 
-                fill="var(--color-brand-brown)" 
-                fillOpacity={isWidget ? 0.35 : 0.05} 
-                mask="url(#moonLitMask)"
-                className="transition-all duration-75"
-             />
-             
-             {/* Elegant Outline */}
-             <circle cx="50" cy="50" r="48" fill="none" stroke="var(--color-brand-brown)" strokeWidth="1.5" />
-             
-             {/* Texture to give it a slightly organic feel - Rendered over lit part */}
-             <circle 
-                cx="50" 
-                cy="50" 
-                r="48" 
-                fill="url(#moonPattern)" 
-                mask="url(#moonLitMask)"
-                className="moon-texture opacity-[0.2] group-hover:opacity-[0.4] transition-opacity duration-1000 ease-in-out mix-blend-overlay" 
-             />
-          </svg>
-        </div>
-
-        {/* Info */}
-        {!isWidget && (
-          <>
-            <div className="text-center w-full relative z-10 mb-4 space-y-1">
-              <div className="text-[0.7rem] font-heading tracking-[0.2em] font-semibold text-brand-brown/60 uppercase min-h-[1rem]">{displayDate}</div>
-              <h3 className="text-[1.5rem] sm:text-[1.75rem] font-heading font-light tracking-wide text-brand-brown">{phaseName}</h3>
-              <div className="text-[0.65rem] font-sans text-brand-brown/50 tracking-[0.15em] font-medium">
-                 {illuminationPct}% ILLUMINATED
+        <section className="journal-grid">
+          <div className="timeline-card">
+            <div className="section-topline"><span>01 / FOLLOW THE MOON</span><span>THE LUNAR TIMELINE</span></div>
+            <div className="timeline-heading">
+              <div><h2>Move with the moon<span>.</span></h2><p>Travel through the days and watch the sky change.</p></div>
+              <div className="day-controls">
+                <button onClick={() => updateOffset(offsetDays - 1)} aria-label="Previous day" disabled={offsetDays <= -RANGE}><ChevronLeft size={17} /></button>
+                <button onClick={() => updateOffset(offsetDays + 1)} aria-label="Next day" disabled={offsetDays >= RANGE}><ChevronRight size={17} /></button>
               </div>
             </div>
-
-            {/* Next Celestial Event */}
-            {nextEvent && (
-            <div className="w-full relative z-10 mb-4 border-t border-brand-brown/10 pt-4 text-left animate-pulse-slow" style={{ animationDuration: '8s' }}>
-               <div className="text-[0.55rem] font-heading uppercase tracking-widest text-brand-brown/40 mb-2 text-center">Celestial Flow</div>
-               <div className="flex items-start bg-brand-brown/5 rounded-2xl p-3 sm:p-4 border border-brand-brown/5 shadow-sm">
-                 <div className="flex-1">
-                    <div className="text-[0.7rem] font-heading font-semibold text-brand-brown mb-1">{nextEvent.name}</div>
-                    <div className="text-[0.6rem] text-brand-brown/70 font-sans leading-relaxed mb-2">{nextEvent.description}</div>
-                    <div className="flex gap-4">
-                      <div>
-                        <div className="text-[0.5rem] font-heading uppercase tracking-widest text-brand-brown/40 mb-0.5">Alignment</div>
-                        <div className="text-[0.65rem] font-medium text-brand-brown/80">{nextEvent.daysUntil === 0 ? "Peak Tonight" : `In ${nextEvent.daysUntil} days`}</div>
-                      </div>
-                      <div>
-                        <div className="text-[0.5rem] font-heading uppercase tracking-widest text-brand-brown/40 mb-0.5">Visibility</div>
-                        <div className="text-[0.65rem] font-medium text-brand-brown/80">{nextEvent.visibility} ✨</div>
-                      </div>
-                    </div>
-                 </div>
-               </div>
+            <div className="timeline-visual" aria-hidden="true">
+              {[0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875].map((item) => <span key={item}><Moon phase={item} /></span>)}
             </div>
-            )}
-
-            {/* Interactive Timeline Slider */}
-            <div className="w-full font-sans relative z-10 space-y-3">
-               <div className="relative w-full flex items-center h-4">
-                   {/* Custom styled range input */}
-                   <input 
-                     type="range" 
-                     min="-14.76" 
-                     max="14.76" 
-                     step="0.05" 
-                     value={offsetDays} 
-                     onChange={(e) => setOffsetDays(parseFloat(e.target.value))}
-                     className="w-full appearance-none bg-transparent absolute inset-0 z-20 cursor-grab active:cursor-grabbing opacity-0"
-                   />
-                   
-                   {/* Track */}
-                   <div className="w-full h-[1px] bg-brand-brown/20 absolute top-1/2 -translate-y-1/2 pointer-events-none"></div>
-                   
-                   {/* Thumb */}
-                   <div 
-                      className="w-3 h-3 bg-brand-brown rounded-full absolute top-1/2 -translate-y-1/2 pointer-events-none transition-transform" 
-                      style={{ left: `max(0px, min(calc(${((offsetDays + 14.76) / 29.52) * 100}% - 6px), 100% - 12px))` }}
-                   ></div>
-               </div>
-               
-               <div className="flex justify-between text-[0.55rem] font-heading uppercase tracking-widest text-brand-brown/40 mt-1">
-                  <span>-14d</span>
-                  <span className="text-brand-brown/70 font-semibold">Moon Tracker</span>
-                  <span>+14d</span>
-               </div>
-               
-               <div className="flex justify-center mt-2">
-                  <button 
-                    onClick={() => setOffsetDays(0)}
-                    className={`flex items-center justify-center text-[0.6rem] font-heading uppercase tracking-[0.2em] font-semibold text-brand-brown px-6 py-2.5 rounded-full border border-brand-brown/20 transition-all duration-300 leading-none ${isToday ? 'opacity-0 translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0 hover:bg-brand-brown/5'}`}
-                  >
-                    Return to Today
-                  </button>
-               </div>
+            <div className="range-wrap">
+              <input aria-label="Explore the lunar timeline in days from today" type="range" min={-RANGE} max={RANGE} step="0.05" value={offsetDays} onChange={(event) => updateOffset(Number(event.target.value))} />
             </div>
-          </>
-        )}
-      </div>
+            <div className="timeline-labels"><span>−14 DAYS</span><button onClick={() => setOffsetDays(0)}>{isToday ? '✳  TODAY' : '↺  RETURN TO TODAY'}</button><span>+14 DAYS</span></div>
+          </div>
+
+          {nextEvent && <div className="event-card">
+            <div className="section-topline"><span>02 / MARK YOUR CALENDAR</span><Sparkles size={15} strokeWidth={1.3} /></div>
+            <div className="event-body">
+              <div className="event-date"><span>{eventDate?.split(' ')[0]}</span><strong>{eventDate?.split(' ')[1]}</strong><i>✳</i></div>
+              <div className="event-copy"><span className="event-kicker">COMING UP IN THE SKY</span><h2>{nextEvent.name}</h2><p>{nextEvent.description}</p></div>
+            </div>
+            <div className="event-bottom"><span>{nextEvent.daysUntil <= 0 ? 'PEAK AROUND NOW' : `IN ${nextEvent.daysUntil} ${nextEvent.daysUntil === 1 ? 'DAY' : 'DAYS'}`}</span><span>VISIBILITY: {nextEvent.visibility.toUpperCase()} ✦</span></div>
+          </div>}
+        </section>
+      </main>
+
+      <footer className="site-footer"><span>MADE FOR MOON GAZERS, EVERYWHERE.</span><span>TAKE YOUR TIME <span className="footer-star">✳</span> THE SKY ISN’T GOING ANYWHERE</span><span>STAY CURIOUS ↗</span></footer>
+
+      {showSettings && <div className="settings-overlay" onClick={() => setShowSettings(false)}>
+        <aside className="settings-panel" aria-label="Personalize colors" onClick={(event) => event.stopPropagation()}>
+          <div className="settings-heading"><div><span className="event-kicker">MAKE IT YOURS</span><h2>A little personal touch<span>.</span></h2></div><button onClick={() => setShowSettings(false)} aria-label="Close settings"><X size={20} /></button></div>
+          <p>Make this little corner of the sky feel like yours.</p>
+          <div className="color-list">
+            {colorNames.map((key) => <div className="color-row" key={key}>
+              <div className="color-row-header"><button className="color-select" onClick={() => setActiveColorPicker(activeColorPicker === key ? null : key)} aria-expanded={activeColorPicker === key}><span className="color-swatch" style={{ backgroundColor: colors[key] }} /><span>{key}<small>{colors[key]}</small></span></button><button className="reset-color" onClick={() => setColors((previous) => ({ ...previous, [key]: defaultColors[key] }))}>RESET</button></div>
+              {activeColorPicker === key && <div className="picker"><HexColorPicker color={colors[key]} onChange={(value) => setColors((previous) => ({ ...previous, [key]: value }))} /><button onClick={() => setActiveColorPicker(null)}><Check size={14} /> DONE</button></div>}
+            </div>)}
+          </div>
+          <div className="widget-settings"><span className="event-kicker">A LITTLE MOON, ANYWHERE</span><h3>Take the moon with you.</h3><p>Copy a link to the transparent, minimal moon widget.</p><button onClick={copyWidgetUrl}><Copy size={15} /> {copyStatus === 'copied' ? 'WIDGET URL COPIED' : 'COPY WIDGET URL'} <ArrowRight size={15} /></button>{copyStatus === 'error' && <p role="alert">Couldn’t copy the link. Please check your browser’s clipboard permissions.</p>}</div>
+        </aside>
+      </div>}
     </div>
   );
 }

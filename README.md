@@ -1,20 +1,14 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Lunarium
 
-# Run and deploy your AI Studio app
+A lunar field journal for exploring the moon's current phase, traveling through the lunar cycle, and discovering upcoming celestial events. Personalize the earthy color palette from the settings panel, or copy a link to the transparent moon widget.
 
-This contains everything you need to run your app locally.
+## Run locally
 
-View your app in AI Studio: https://ai.studio/apps/febc76c5-7fdd-43d7-818b-00c1f8c08ea5
+Requires Node.js.
 
-## Run Locally
+```sh
+npm install
+npm run dev
+```
 
-**Prerequisites:**  Node.js
-
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+Run `npm run lint` to check TypeScript and `npm run build` to create a production build. The standalone widget is available by adding `?mode=widget` to the app URL.
